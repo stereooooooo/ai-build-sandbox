@@ -208,6 +208,32 @@ new_repo ''
 H=$(pr_commit 'mkdir -p .github/workflows && echo "on: push" > .github/workflows/other.yml')
 r=$(guard "$H"); check "a pull request adding any workflow needs sign-off" failure "$r"
 
+# The workflow starts its job only for comments that mention a sign-off command, to save billed
+# minutes. Every command the script reacts to must still start it, in a comment's new text and
+# in an edited comment's previous text, and deletions must still trigger a run.
+: > "$WORK/out.txt"
+wf="$KIT/.github/workflows/signoff-guard.yml"
+cond="$(awk '/^    if: >-/{f=1; next} f && /^    runs-on:/{exit} f' "$wf")"
+needles() { printf '%s\n' "$cond" | grep -o "contains(github\.event\.$1, '[^']*')" | sed "s/.*, '//; s/')\$//"; }
+starts() { # comment text -> yes if a needle matches it, ignoring case as contains() does
+  local n; while IFS= read -r n; do
+    [ -n "$n" ] && printf '%s' "$1" | grep -Fiq -- "$n" && { echo yes; return; }
+  done <<<"$(needles comment.body)"; echo no
+}
+x=ok
+cmd_re='^/sign-?off([[:space:]]|$)'
+grep -Fq "grep -Eiq '$cmd_re'" "$KIT/scripts/signoff-guard.sh" || x="the script's command pattern changed; update this test"
+grep -Eq '^    types: \[created, edited, deleted\]$' "$wf" || x="comment trigger must cover created, edited and deleted"
+printf '%s\n' "$cond" | grep -Fq "github.event_name == 'pull_request_target' ||" || x="pull request events no longer always run"
+[ -n "$(needles comment.body)" ] || x="no comment filter found"
+[ "$(needles comment.body)" = "$(needles changes.body.from)" ] || x="new and previous comment text are filtered differently"
+for c in '/signoff abc1234' '/signoff revoke' '/SignOff deadbeef' '/sign-off abc1234' '/Sign-Off' '/signoff' '/SIGNOFF please merge'; do
+  printf '%s' "$c" | grep -Eiq "$cmd_re" || { x="test sample is not a command the script reads: $c"; continue; }
+  [ "$(starts "$c")" = yes ] || x="a command the script reads would not start the job: $c"
+done
+[ "$(starts 'Looks good, merging after CI.')" = no ] || x="an ordinary comment would still start the job"
+check "workflow: every sign-off command starts the job (new or previous text); ordinary comments do not" ok "$x"
+
 # ---- tier2-review-check (experimental) ------------------------------------------------
 HEADSHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa   # also used by the pr-review-status tests
 OLDSHA=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb

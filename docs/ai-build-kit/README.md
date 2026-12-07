@@ -36,7 +36,7 @@ watches or continues after a session stops.
 | `AGENTS.md` | Shared rules for every agent: tiers, isolation, the review loop, and the review rules Codex follows on pull requests. Fill in the placeholders. |
 | `CLAUDE.md` | Loads AGENTS.md into Claude Code and adds the Claude-only Tier 2 steps. |
 | `.github/pull_request_template.md` | What every pull request must state, including which commit the review covered. |
-| `.github/workflows/signoff-guard.yml`, `scripts/signoff-guard.sh` | Sets the commit status `owner-signoff` on each pull request's head: success if no sign-off paths changed, or if an owner's `/signoff <commit>` comment approves content identical to the head's. |
+| `.github/workflows/signoff-guard.yml`, `scripts/signoff-guard.sh` | Sets the commit status `owner-signoff` on each pull request's head: success if no sign-off paths changed, or if an owner's `/signoff <commit>` comment approves content identical to the head's. Runs on pull request events and on comments that mention `/signoff` (new, edited or deleted); other comments start no job. |
 | `.github/signoff-paths.txt` | Paths that need owner sign-off. Starts with examples commented out. |
 | `scripts/pr-review-status.sh` | Overview of reviews (with the commit each covered), inline threads (open first, all pages) and comments; `--full` prints the complete text with links. |
 | `.ai-build/project.env` | Per-project settings for the launcher: default branch, install command, port range, local files to copy, disposable ignored paths, per-task database setup and its verification. |
