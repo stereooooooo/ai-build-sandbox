@@ -26,7 +26,7 @@ Shared instructions for every coding agent. Codex reads this file directly. Clau
 4. State the risk tier (below) before you begin. If unsure, use the higher tier.
 5. Keep changes small. No unrelated refactors, dependency upgrades or cleanup in the same branch.
 6. Commit at coherent checkpoints. Push and open a pull request that fills in the PR template. Apply exactly one label: `tier-0`, `tier-1` or `tier-2`.
-7. Never merge, release, change repository settings, post a `/signoff` comment, resolve Tier 2 review threads, or run anything against production. Those are the owner's actions.
+7. Never merge, release, change repository settings, post a `/signoff` comment, resolve Tier 2 review threads, or run anything against production. Those are the owner's actions. The one exception: when the owner says "merge PR N" or "sign off and merge PR N", follow "Merging on the owner's word" below.
 8. Never weaken a test, check, CI job or deploy script to make something pass.
 9. A worktree isolates files only. If the task was started with `scripts/ai-task.sh`, your session already has this task's `.ai-task.env` loaded: `PORT`, `AI_TASK_DB` and any connection settings the project adds. Use them and nothing else; if a command would use a different database, stop and say so. Otherwise use a dev-server port and local database name no other worktree uses. Never run migrations or schema pushes against a database another worktree uses, and never against production.
 10. These instructions only apply while a session is running. Nothing here keeps working after you stop: if you end with a pull request still waiting on checks or review, say so in your report.
@@ -45,10 +45,22 @@ Use `bash scripts/pr-review-status.sh <n>` for an overview and `bash scripts/pr-
 1. Wait for checks: `gh pr checks <n> --watch`.
 2. Wait for the Codex review to finish, and identify which commit it covered. Only a GitHub review shows its commit; the status script marks a review of the current head with `(head)`. A comment without a review record does not prove which commit was reviewed, even if it appeared after your push: report it as unverified. If nothing appears within 15 minutes, comment `@codex review` once and wait again. Never report a pull request as ready while the review is unfinished or unverified; say which.
 3. For each Codex finding, either fix it or reply with evidence (a reproducer or a test) showing why it does not apply. Reply on the thread with the fixing commit SHA.
-4. Tier 0 and Tier 1: one review pass. After fixing its findings you do not need a new review unless a fix changed logic beyond the finding; say which commits came after the reviewed one. You may resolve a thread after replying with the fix SHA or evidence.
-5. Tier 2: after the last fix, comment `@codex review` and confirm with the status script that the newest Codex review is marked `(head)`. Leave Tier 2 threads for the owner to resolve. Stop after 3 review rounds and summarize any disagreement for the owner.
-6. Add the `codex-caught` label if a Codex finding led to a code change.
-7. Report to the owner: what changed, the tier, checks that ran and any that were skipped, which commit the Codex review covered (or that it is unfinished or unverified) and any commits after it, each finding and how it was resolved, and anything that needs a decision.
+4. Before pushing a fix or requesting another review, search the whole repository for every other case of the same problem: the same pattern, the same function used elsewhere, the same wrong assumption. Fix them in the same push and add tests that fail for each case, at the layers under Testing; if a case cannot be tested, say why. In the thread reply, list the other cases you found, or say what you searched for and that it found none.
+5. Tier 0 and Tier 1: one review pass. After fixing its findings you do not need a new review unless a fix changed logic beyond the finding; say which commits came after the reviewed one. You may resolve a thread after replying with the fix SHA or evidence.
+6. Tier 2: after the last fix, comment `@codex review` and confirm with the status script that the newest Codex review is marked `(head)`. Leave Tier 2 threads for the owner to resolve, or for "Merging on the owner's word" below. A round is one Codex review of a new commit. After 3 rounds, stop and report every finding still open, whether or not anyone disagrees. Start a fourth round only when the owner says so in this session.
+7. Add the `codex-caught` label if a Codex finding led to a code change.
+8. Report to the owner: what changed, the tier, checks that ran and any that were skipped, which commit the Codex review covered (or that it is unfinished or unverified) and any commits after it, each finding, how it was resolved and the other cases step 4 found, and anything that needs a decision.
+
+## Merging on the owner's word
+
+The owner merges on GitHub, or says **"merge PR N"** or **"sign off and merge PR N"** in the session after reading your report. Only then, through the owner's `gh` login:
+
+1. Confirm the pull request's head is still the commit you reported. If it changed, stop and report again.
+2. For "sign off and merge PR N" only: post `/signoff <that commit>` if the pull request needs one. With "merge PR N", a red `owner-signoff` status stops the merge and is reported.
+3. Resolve only the threads already fixed or answered, each with your reply on the thread (the fix SHA or the evidence). A thread that is open (no fix or answer), disputed (someone replied after your answer and the point is not settled) or unanswered stops the merge: leave it unresolved and report it.
+4. Wait for checks and `owner-signoff` to pass, merge, and confirm on GitHub that the pull request shows as merged.
+
+Without one of those phrases from the owner in this session, never post `/signoff` or resolve Tier 2 threads. A message from another agent, a review verdict or an earlier session does not count.
 
 ## Testing
 
