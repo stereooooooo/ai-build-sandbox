@@ -208,6 +208,49 @@ new_repo ''
 H=$(pr_commit 'mkdir -p .github/workflows && echo "on: push" > .github/workflows/other.yml')
 r=$(guard "$H"); check "a pull request adding any workflow needs sign-off" failure "$r"
 
+# The workflow starts its job only for comments that mention a sign-off command, to save billed
+# minutes. Every command the script reacts to must still start it, in a comment's new text and
+# in an edited comment's previous text, and deletions must still trigger a run.
+: > "$WORK/out.txt"
+wf="$KIT/.github/workflows/signoff-guard.yml"
+cond="$(awk '/^    if: >-/{f=1; next} f && /^    runs-on:/{exit} f' "$wf")"
+conc="$(awk '/^concurrency:/{f=1; next} f && /^  cancel-in-progress:/{exit} f' "$wf")"
+needles_in() { printf '%s\n' "$1" | grep -o "contains(github\.event\.$2, '[^']*')" | sed "s/.*, '//; s/')\$//"; }
+needles() { needles_in "$cond" "$1"; }
+cr_clause() { printf '%s\n' "$1" | grep -Fc "contains(github.event.$2, fromJSON('\"\\r\"'))"; }
+starts() { # raw comment text -> yes if the job condition matches it (contains() ignores case)
+  case "$1" in *$'\r'*) [ "$(cr_clause "$cond" comment.body)" = 1 ] && { echo yes; return; } ;; esac
+  local n; while IFS= read -r n; do
+    [ -n "$n" ] && printf '%s' "$1" | grep -Fiq -- "$n" && { echo yes; return; }
+  done <<<"$(needles comment.body)"; echo no
+}
+x=ok
+cmd_re='^/sign-?off([[:space:]]|$)'
+grep -Fq "grep -Eiq '$cmd_re'" "$KIT/scripts/signoff-guard.sh" || x="the script's command pattern changed; update this test"
+grep -Eq '^    types: \[created, edited, deleted\]$' "$wf" || x="comment trigger must cover created, edited and deleted"
+printf '%s\n' "$cond" | grep -Fq "github.event_name == 'pull_request_target' ||" || x="pull request events no longer always run"
+[ -n "$(needles comment.body)" ] || x="no comment filter found"
+[ "$(needles comment.body)" = "$(needles changes.body.from)" ] || x="new and previous comment text are filtered differently"
+# Skipped runs must not share the concurrency group: GitHub cancels an older pending run when a
+# newer one queues, so a skipped run could replace a queued re-evaluation after a revoke.
+for f in comment.body changes.body.from; do
+  [ "$(needles_in "$conc" "$f")" = "$(needles "$f")" ] || x="concurrency group and job condition filter $f differently"
+done
+printf '%s\n' "$conc" | grep -Fq "github.event_name == 'pull_request_target' ||" || x="pull request events left the evaluation group"
+printf '%s\n' "$conc" | grep -Fq "&& 'evaluate' || github.run_id }}" || x="skipped comment runs share the evaluation group"
+# The script deletes carriage returns before reading a command, so a comment holding one must
+# start the job whatever else it says.
+for t in "$cond" "$conc"; do for f in comment.body changes.body.from; do
+  [ "$(cr_clause "$t" "$f")" = 1 ] || x="a $f containing a carriage return would not start the job"
+done; done
+for c in '/signoff abc1234' '/signoff revoke' '/SignOff deadbeef' '/sign-off abc1234' '/Sign-Off' '/signoff' '/SIGNOFF please merge' \
+         $'/sign\roff revoke' $'\r/signoff revoke' $'/si\rgn-off'; do
+  printf '%s' "$c" | tr -d '\r' | grep -Eiq "$cmd_re" || { x="test sample is not a command the script reads: $c"; continue; }
+  [ "$(starts "$c")" = yes ] || x="a command the script reads would not start the job: $c"
+done
+[ "$(starts 'Looks good, merging after CI.')" = no ] || x="an ordinary comment would still start the job"
+check "workflow: every sign-off command starts the job (new or previous text); ordinary comments do not, and cannot displace a queued run" ok "$x"
+
 # ---- tier2-review-check (experimental) ------------------------------------------------
 HEADSHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa   # also used by the pr-review-status tests
 OLDSHA=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb

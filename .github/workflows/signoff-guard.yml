@@ -7,7 +7,8 @@ name: signoff-guard
 # Read the trust model at the top of scripts/signoff-guard.sh: other workflows that can write
 # statuses could post the same status, and a /signoff comment is not proof of human review.
 # There is deliberately no manual (workflow_dispatch) trigger: a manual run can use another
-# branch's copy of this file. To re-run, edit a comment or close and reopen the pull request.
+# branch's copy of this file. To re-run, edit a comment that mentions /signoff, or close and
+# reopen the pull request.
 on:
   pull_request_target:
     types: [opened, synchronize, reopened]
@@ -19,13 +20,41 @@ permissions:
   pull-requests: read
   statuses: write
 
+# GitHub keeps one pending run per group and cancels the older pending one. Only runs that
+# evaluate share the pull request's group; a comment that does not mention /signoff gets a group
+# of its own (its run id), so its skipped run can never replace a queued evaluation. Keep the
+# condition here identical to the evaluate job's "if" below (tests/run-tests.sh checks this).
 concurrency:
-  group: signoff-guard-${{ github.event.pull_request.number || github.event.issue.number }}
+  group: >-
+    signoff-guard-${{ github.event.pull_request.number || github.event.issue.number }}-${{
+    (github.event_name == 'pull_request_target' ||
+    contains(github.event.comment.body, '/signoff') ||
+    contains(github.event.comment.body, '/sign-off') ||
+    contains(github.event.changes.body.from, '/signoff') ||
+    contains(github.event.changes.body.from, '/sign-off') ||
+    contains(github.event.comment.body, fromJSON('"\r"')) ||
+    contains(github.event.changes.body.from, fromJSON('"\r"')))
+    && 'evaluate' || github.run_id }}
   cancel-in-progress: false
 
 jobs:
   evaluate:
-    if: github.event_name == 'pull_request_target' || github.event.issue.pull_request
+    # A comment starts this (billed) job only if it can change the result: its text, or for an
+    # edit its previous text, mentions a sign-off command. A deleted comment's text is in the
+    # event too, so deleting a sign-off still re-evaluates. contains() ignores case, so this
+    # covers every command the script reacts to: "/signoff ..." and the "/sign-off" typos it
+    # treats as a revoke. The script deletes carriage returns before reading a command, so any
+    # comment containing one (fromJSON('"\r"') is that character) also starts the job; none of
+    # a week's comments in Substrate or Ops had one. The script still reads every comment.
+    if: >-
+      github.event_name == 'pull_request_target' ||
+      (github.event.issue.pull_request &&
+        (contains(github.event.comment.body, '/signoff') ||
+         contains(github.event.comment.body, '/sign-off') ||
+         contains(github.event.changes.body.from, '/signoff') ||
+         contains(github.event.changes.body.from, '/sign-off') ||
+         contains(github.event.comment.body, fromJSON('"\r"')) ||
+         contains(github.event.changes.body.from, fromJSON('"\r"'))))
     runs-on: ubuntu-latest
     env:
       PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
