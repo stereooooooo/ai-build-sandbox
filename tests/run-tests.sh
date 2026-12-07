@@ -217,7 +217,9 @@ cond="$(awk '/^    if: >-/{f=1; next} f && /^    runs-on:/{exit} f' "$wf")"
 conc="$(awk '/^concurrency:/{f=1; next} f && /^  cancel-in-progress:/{exit} f' "$wf")"
 needles_in() { printf '%s\n' "$1" | grep -o "contains(github\.event\.$2, '[^']*')" | sed "s/.*, '//; s/')\$//"; }
 needles() { needles_in "$cond" "$1"; }
-starts() { # comment text -> yes if a needle matches it, ignoring case as contains() does
+cr_clause() { printf '%s\n' "$1" | grep -Fc "contains(github.event.$2, fromJSON('\"\\r\"'))"; }
+starts() { # raw comment text -> yes if the job condition matches it (contains() ignores case)
+  case "$1" in *$'\r'*) [ "$(cr_clause "$cond" comment.body)" = 1 ] && { echo yes; return; } ;; esac
   local n; while IFS= read -r n; do
     [ -n "$n" ] && printf '%s' "$1" | grep -Fiq -- "$n" && { echo yes; return; }
   done <<<"$(needles comment.body)"; echo no
@@ -236,8 +238,14 @@ for f in comment.body changes.body.from; do
 done
 printf '%s\n' "$conc" | grep -Fq "github.event_name == 'pull_request_target' ||" || x="pull request events left the evaluation group"
 printf '%s\n' "$conc" | grep -Fq "&& 'evaluate' || github.run_id }}" || x="skipped comment runs share the evaluation group"
-for c in '/signoff abc1234' '/signoff revoke' '/SignOff deadbeef' '/sign-off abc1234' '/Sign-Off' '/signoff' '/SIGNOFF please merge'; do
-  printf '%s' "$c" | grep -Eiq "$cmd_re" || { x="test sample is not a command the script reads: $c"; continue; }
+# The script deletes carriage returns before reading a command, so a comment holding one must
+# start the job whatever else it says.
+for t in "$cond" "$conc"; do for f in comment.body changes.body.from; do
+  [ "$(cr_clause "$t" "$f")" = 1 ] || x="a $f containing a carriage return would not start the job"
+done; done
+for c in '/signoff abc1234' '/signoff revoke' '/SignOff deadbeef' '/sign-off abc1234' '/Sign-Off' '/signoff' '/SIGNOFF please merge' \
+         $'/sign\roff revoke' $'\r/signoff revoke' $'/si\rgn-off'; do
+  printf '%s' "$c" | tr -d '\r' | grep -Eiq "$cmd_re" || { x="test sample is not a command the script reads: $c"; continue; }
   [ "$(starts "$c")" = yes ] || x="a command the script reads would not start the job: $c"
 done
 [ "$(starts 'Looks good, merging after CI.')" = no ] || x="an ordinary comment would still start the job"

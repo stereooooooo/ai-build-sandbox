@@ -145,6 +145,9 @@ not twice, and `test` shows as skipped.
 - GitHub's `contains()` ignores capital letters, so the filter also catches `/SignOff` and
   the `/sign-off` typos the script treats as a revoke. `tests/run-tests.sh` checks this
   against the script's own command pattern, and checks that edits and deletes still trigger.
+- The script deletes carriage returns (an invisible line-ending character) before reading a
+  command, so a comment containing one also starts the job. None of a week's ~255 comments in
+  Substrate and Ops had one, so this costs nothing in practice.
 - Only runs that evaluate share a pull request's concurrency group (the queue GitHub keeps
   per pull request, where a newer waiting run replaces an older one). An ordinary comment's
   skipped run gets a group of its own, so it can never replace a waiting re-evaluation, for

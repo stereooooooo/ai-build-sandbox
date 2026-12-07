@@ -31,7 +31,9 @@ concurrency:
     contains(github.event.comment.body, '/signoff') ||
     contains(github.event.comment.body, '/sign-off') ||
     contains(github.event.changes.body.from, '/signoff') ||
-    contains(github.event.changes.body.from, '/sign-off'))
+    contains(github.event.changes.body.from, '/sign-off') ||
+    contains(github.event.comment.body, fromJSON('"\r"')) ||
+    contains(github.event.changes.body.from, fromJSON('"\r"')))
     && 'evaluate' || github.run_id }}
   cancel-in-progress: false
 
@@ -41,14 +43,18 @@ jobs:
     # edit its previous text, mentions a sign-off command. A deleted comment's text is in the
     # event too, so deleting a sign-off still re-evaluates. contains() ignores case, so this
     # covers every command the script reacts to: "/signoff ..." and the "/sign-off" typos it
-    # treats as a revoke. The script itself still reads every comment from the API.
+    # treats as a revoke. The script deletes carriage returns before reading a command, so any
+    # comment containing one (fromJSON('"\r"') is that character) also starts the job; none of
+    # a week's comments in Substrate or Ops had one. The script still reads every comment.
     if: >-
       github.event_name == 'pull_request_target' ||
       (github.event.issue.pull_request &&
         (contains(github.event.comment.body, '/signoff') ||
          contains(github.event.comment.body, '/sign-off') ||
          contains(github.event.changes.body.from, '/signoff') ||
-         contains(github.event.changes.body.from, '/sign-off')))
+         contains(github.event.changes.body.from, '/sign-off') ||
+         contains(github.event.comment.body, fromJSON('"\r"')) ||
+         contains(github.event.changes.body.from, fromJSON('"\r"'))))
     runs-on: ubuntu-latest
     env:
       PR_NUMBER: ${{ github.event.pull_request.number || github.event.issue.number }}
