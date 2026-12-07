@@ -20,8 +20,19 @@ permissions:
   pull-requests: read
   statuses: write
 
+# GitHub keeps one pending run per group and cancels the older pending one. Only runs that
+# evaluate share the pull request's group; a comment that does not mention /signoff gets a group
+# of its own (its run id), so its skipped run can never replace a queued evaluation. Keep the
+# condition here identical to the evaluate job's "if" below (tests/run-tests.sh checks this).
 concurrency:
-  group: signoff-guard-${{ github.event.pull_request.number || github.event.issue.number }}
+  group: >-
+    signoff-guard-${{ github.event.pull_request.number || github.event.issue.number }}-${{
+    (github.event_name == 'pull_request_target' ||
+    contains(github.event.comment.body, '/signoff') ||
+    contains(github.event.comment.body, '/sign-off') ||
+    contains(github.event.changes.body.from, '/signoff') ||
+    contains(github.event.changes.body.from, '/sign-off'))
+    && 'evaluate' || github.run_id }}
   cancel-in-progress: false
 
 jobs:

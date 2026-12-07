@@ -145,5 +145,9 @@ not twice, and `test` shows as skipped.
 - GitHub's `contains()` ignores capital letters, so the filter also catches `/SignOff` and
   the `/sign-off` typos the script treats as a revoke. `tests/run-tests.sh` checks this
   against the script's own command pattern, and checks that edits and deletes still trigger.
+- Only runs that evaluate share a pull request's concurrency group (the queue GitHub keeps
+  per pull request, where a newer waiting run replaces an older one). An ordinary comment's
+  skipped run gets a group of its own, so it can never replace a waiting re-evaluation, for
+  example one that would apply a `/signoff revoke`. The same test checks this.
 - Re-running sign-off by hand: edit a comment that mentions `/signoff`, or close and reopen
   the pull request. Editing any other comment no longer re-runs it.
