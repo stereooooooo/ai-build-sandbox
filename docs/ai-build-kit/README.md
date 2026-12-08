@@ -41,7 +41,7 @@ watches or continues after a session stops.
 | `scripts/pr-review-status.sh` | Overview of reviews (with the commit each covered), inline threads (open first, all pages) and comments; `--full` prints the complete text with links. |
 | `.ai-build/project.env` | Per-project settings for the launcher: default branch, install command, port range, local files to copy, disposable ignored paths, per-task database setup and its verification. |
 | `scripts/ai-task.sh` | Task launcher: `start` a fresh worktree and Claude session, `list` tasks, `finish` a task without losing work, `restore` a rescued task. |
-| `optional/…/tier2-review-check.*` | **Experimental.** Requires exactly one tier label; for `tier-2`, fails unless the newest non-dismissed Codex review is on the head commit. Do not make it required until the live tests below pass. |
+| `optional/…/tier2-review-check.*` | **Experimental.** Requires exactly one tier label; for `tier-2`, fails unless the newest non-dismissed Codex review is on the head commit. Do not make it required until the live tests below pass. It expects a review of the head commit, which the Tier 2 two-review budget (AGENTS.md, review loop step 5) does not provide after post-review fixes; keep it uninstalled unless the owner wants every Tier 2 head re-reviewed. |
 | `tests/run-tests.sh` | Local tests for all scripts (85 scenarios: the reviewed copy's 78 plus 7 added in the sandbox). |
 
 ## Task launcher

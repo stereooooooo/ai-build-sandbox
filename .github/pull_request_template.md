@@ -16,7 +16,7 @@
 - Checks run and results:
 - Checks NOT run, and why:
 - Manual check (screens, journeys):
-- Codex review covered commit (or "unverified"), and commits after it:
+- Codex review covered commit (or "unverified"), and each commit after it with what it changed:
 
 ## Owner sign-off
 
